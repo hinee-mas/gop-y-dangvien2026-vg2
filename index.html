@@ -45,6 +45,19 @@ footer{text-align:center;color:var(--mut);font-size:.85rem;padding:14px}
 #tabs{display:flex;gap:6px;max-width:1000px;margin:14px auto 0;padding:0 12px}
 #tabs button{flex:1;background:#fff;color:var(--red);border:1px solid var(--red);font-weight:bold}
 #tabs button.on{background:var(--red);color:#fff}
+.bl{list-style:none;margin:6px 0 0;padding:0}
+.bl li{position:relative;padding:6px 0 6px 22px;border-bottom:1px dotted var(--line)}
+.bl li:last-child{border-bottom:0}
+.bl li:before{content:"-";position:absolute;left:5px;color:var(--red);font-weight:bold}
+.bl li.off{color:#999}.bl li.off>span:first-child{text-decoration:line-through}
+.ob{margin-bottom:6px}
+.bl li .x{opacity:0;margin-left:8px;padding:0 7px;font-size:.8rem;line-height:1.4;background:#fff;color:var(--red);border:1px solid var(--red);transition:opacity .15s}
+.bl li:hover .x,.bl li .x:focus{opacity:1}
+@media(hover:none){.bl li .x{opacity:1}}
+#toast{display:none;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:8px;z-index:9;font-size:.95rem}
+#toast button{margin-left:10px;padding:2px 10px;background:#fff;color:#333}.cnt{display:inline-block;margin-left:8px;padding:0 8px;border-radius:10px;background:#f1e9d8;color:var(--mut);font-size:.8rem}
+.act button{padding:2px 10px;font-size:.8rem;margin-left:8px}
+.filt{background:#fff7e0;border:1px dashed var(--gold);border-radius:6px;padding:8px 12px;margin-bottom:12px;font-size:.9rem}
 @media print{header button,.bar,.noprint{display:none}}
 </style>
 </head>
@@ -59,7 +72,7 @@ footer{text-align:center;color:var(--mut);font-size:.85rem;padding:14px}
 
 <script>
 const CONFIG={
-  SCRIPT_URL:"https://script.google.com/macros/s/AKfycbwYqGbfUfLtLTLAZuR7n4q9vJwvgjp0ZUQcgdI46eLG2T3L9XUTOIix8gMNFgJ-b-6k/exec"       // Dán địa chỉ Web App của Google Apps Script vào đây (xem hướng dẫn)
+  SCRIPT_URL:""       // Dán địa chỉ Web App của Google Apps Script vào đây (xem hướng dẫn)
 };
 let MOK=false, MEMBERS=[], CODE=sessionStorage.getItem("gy_code")||"";
 const CR=[{k:'uu',t:'Ưu điểm'},{k:'kh',t:'Khuyết điểm, hạn chế'},{k:'xl',t:'Mức xếp loại tự đánh giá'}];
@@ -138,7 +151,7 @@ async function submitForm(id){
 }
 
 /* ---------- Quản trị ---------- */
-let REC=[], PIN='';
+let REC=[], PIN='', HID=[], PID='', PSELF=false, FILTER=false, CURL={};
 function adminGate(msg){
   app.innerHTML=`<div class="card"><h2>Quản trị</h2><input type="password" id="pn" placeholder="Mã quản trị"><div class="bar"><button id="go">Đăng nhập</button></div><p id="gm" style="color:#b00">${msg||''}</p></div>`;
   const go=async()=>{$('#go').disabled=true;$('#gm').style.color='#666';$('#gm').textContent='Đang kiểm tra… lần đầu có thể mất vài giây, xin chờ.';const ok=await adminLoad($('#pn').value.trim());
@@ -147,29 +160,64 @@ function adminGate(msg){
 }
 async function adminLoad(pin){
   try{const r=await fetch(CONFIG.SCRIPT_URL+'?action=list&pin='+encodeURIComponent(pin));const j=await r.json();
-    if(!j.ok)return false;REC=j.rows;MEMBERS=j.members;PIN=pin;return true}catch(e){return null}
+    if(!j.ok)return false;REC=j.rows;HID=j.hidden||[];MEMBERS=j.members;PIN=pin;return true}catch(e){return null}
 }
 const nav=()=>`<div class="bar noprint"><button class="ghost" onclick="admin()">Bảng tổng hợp</button><button class="ghost" onclick="importView()">Nhận tệp góp ý</button><button class="ghost" onclick="exportCSV()">Xuất Excel (CSV)</button><button class="ghost" onclick="reload_()">Làm mới</button><button class="ghost" onclick="lock()">Khóa</button></div>`;
-function lock(){PIN='';REC=[];adminGate()}
+function lock(){PIN='';REC=[];HID=[];adminGate()}
 async function reload_(){if(await adminLoad(PIN))admin();else alert('Không tải được dữ liệu.')}
 const rows=id=>REC.filter(r=>r.id===id).sort((a,b)=>a.ts-b.ts);
 function admin(){
-  $('#tabs').style.display='';
+  FILTER=false;$('#tabs').style.display='';
   const cnt=id=>REC.filter(r=>r.id===id).length;
   app.innerHTML=`<div class="card"><h2>Bảng góp ý tổng hợp</h2>
   <p class="note">Tổng số đảng viên: <b>${MEMBERS.length}</b> — Tổng số phiếu góp ý: <b>${REC.length}</b>. Bấm vào tên đồng chí để hiển thị riêng nội dung của người đó.</p>
   <div class="list">${MEMBERS.map((m,i)=>`<button onclick="present('${m.id}')"><b>${i+1}. ${esc(m.name)}</b><small>${cnt(m.id)} lượt góp ý</small></button>`).join('')}</div>
   <details class="noprint" style="margin-top:14px"><summary>Công cụ quản trị</summary>${nav()}</details></div>`;
 }
-function agreeTxt(r){const a=CR.filter(c=>r.items[c.k].agree).map(c=>'✓ '+c.t);return a.length?a.join('<br>'):'—'}
-function opinTxt(r){const a=CR.filter(c=>r.items[c.k].text).map(c=>`<b>${c.t}:</b> ${esc(r.items[c.k].text)}`);return a.length?a.join('<br>'):'—'}
-const tbl=L=>`<table><tr><th style="width:130px">Người góp ý</th><th style="width:230px">Thống nhất</th><th>Đóng góp ý kiến</th></tr>
-  ${L.map((r,i)=>`<tr><td><b>Người thứ ${i+1}</b></td><td>${agreeTxt(r)}</td><td>${opinTxt(r)}</td></tr>`).join('')}</table>`;
+/* Bảng ý kiến từng người, hiển thị gạch đầu dòng; quản trị bấm ✕ để xoá ý kiến */
+const bnorm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim().slice(0,1000);
+const splitB=s=>String(s||'').split(/\r?\n|;/).map(x=>x.replace(/^\s*(?:[-•*–—+]|\d+[.)])\s*/,'').trim()).filter(Boolean);
+const isHid=(id,k,t)=>HID.some(x=>String(x.id)===String(id)&&x.k===k&&x.t===t);
+const agreeTxt=r=>{const a=CR.filter(c=>r.items[c.k].agree).map(c=>'✓ '+c.t);return a.length?a.join('<br>'):'—'};
+function opinTxt(r,ri){
+  const out=CR.map(c=>{
+    const it=splitB(r.items[c.k].text).map((t,bi)=>({t,bi})).filter(e=>!isHid(PID,c.k,bnorm(e.t)));
+    if(!it.length)return '';
+    return `<div class="ob"><b>${c.t}:</b><ul class="bl">${it.map(e=>`<li><span>${esc(e.t)}</span><button class="x noprint" title="Xoá ý kiến này" onclick="hideBullet(${ri},'${c.k}',${e.bi})">✕</button></li>`).join('')}</ul></div>`}).join('');
+  return out||'—';
+}
+const tbl=L=>`<table><tr><th style="width:120px">Người góp ý</th><th style="width:200px">Thống nhất</th><th>Đóng góp ý kiến</th></tr>
+  ${L.map((r,i)=>`<tr><td><b>Người thứ ${i+1}</b></td><td>${agreeTxt(r)}</td><td>${opinTxt(r,i)}</td></tr>`).join('')}</table>`;
+let CURR=[],UNDO=null,UT;
+function toast(msg,fn){
+  clearTimeout(UT);UNDO=fn||null;let t=$('#toast');
+  if(!t){t=document.createElement('div');t.id='toast';t.className='noprint';document.body.appendChild(t)}
+  t.innerHTML=esc(msg)+(fn?' <button onclick="doUndo()">Hoàn tác</button>':'');t.style.display='block';
+  UT=setTimeout(()=>{t.style.display='none'},7000);
+}
+function doUndo(){const f=UNDO;UNDO=null;$('#toast').style.display='none';if(f)f()}
+async function postHide(action,id,k,t){
+  try{const r=await fetch(CONFIG.SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,pin:PIN,items:[{id,k,t}]})});
+    const j=await r.json();return !!j.ok}catch(e){return false}
+}
+function redraw(){const y=window.scrollY;if(PID)present(PID,PSELF,true).then(()=>window.scrollTo(0,y))}
+async function hideBullet(ri,k,bi){
+  const id=PID,t=bnorm(splitB(CURR[ri].items[k].text)[bi]);if(!t)return;
+  HID=HID.concat([{id,k,t}]);redraw();
+  toast('Đã xoá ý kiến.',async()=>{
+    HID=HID.filter(x=>!(String(x.id)===String(id)&&x.k===k&&x.t===t));redraw();
+    if(!(await postHide('restore',id,k,t)))alert('Chưa hoàn tác được, vui lòng thử lại.');
+  });
+  if(!(await postHide('hide',id,k,t))){
+    HID=HID.filter(x=>!(String(x.id)===String(id)&&x.k===k&&x.t===t));redraw();
+    toast('Chưa lưu được, ý kiến được giữ lại. Vui lòng thử lại.');
+  }
+}
 /* Chế độ trình chiếu: chỉ hiện đúng một đảng viên */
-async function present(id,showSelf){
-  $('#tabs').style.display='none';
+async function present(id,showSelf,keep){
+  $('#tabs').style.display='none';PID=id;PSELF=!!showSelf;
   const m=byId(id), L=rows(id), n=L.length, d=showSelf?await getDet(id):null;
-  const sec=(t,v)=>v?`<p><b>${t}</b></p><div class="pre">${esc(v)}</div>`:'';
+  CURR=L;
   app.innerHTML=`<div class="pres"><div class="bar noprint"><button onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">Toàn màn hình</button>
   <button class="ghost" onclick="present('${id}',${!showSelf})">${showSelf?'Ẩn':'Hiện'} nội dung tự đánh giá</button>
   <button class="ghost" onclick="if(document.fullscreenElement)document.exitFullscreen();admin()">Quay lại</button></div>
@@ -177,7 +225,7 @@ async function present(id,showSelf){
   <div class="stats"><div class="stat"><b>${n}</b><span>lượt góp ý</span></div>${CR.map(c=>`<div class="stat"><b>${L.filter(r=>r.items[c.k].agree).length}/${n}</b><span>thống nhất<br>${c.t}</span></div>`).join('')}</div>
   ${showSelf?`<div class="card">${selfHtml(d)}</div>`:''}
   <div class="card">${n?tbl(L):'Chưa có ý kiến góp ý.'}</div></div>`;
-  window.scrollTo(0,0);
+  if(!keep)window.scrollTo(0,0);
 }
 /* Nhận tệp góp ý */
 function importView(){
@@ -220,10 +268,10 @@ function doImport(){
 }
 function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
 function exportCSV(){
-  const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; let out=[['STT','Đảng viên được góp ý','Người góp ý','Thống nhất','Đóng góp ý kiến'].map(q).join(',')];
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; let out=[['STT','Đảng viên được góp ý','Người góp ý','Thống nhất','Đóng góp ý kiến (đã gạn lọc)'].map(q).join(',')];
   MEMBERS.forEach((m,k)=>rows(m.id).forEach((r,i)=>out.push([k+1,m.name,'Người thứ '+(i+1),
     CR.filter(c=>r.items[c.k].agree).map(c=>c.t).join('; '),
-    CR.filter(c=>r.items[c.k].text).map(c=>c.t+': '+r.items[c.k].text).join('\n')].map(q).join(','))));
+    CR.map(c=>{const b=splitB(r.items[c.k].text).filter(t=>!isHid(m.id,c.k,bnorm(t)));return b.length?c.t+':\n'+b.map(t=>'- '+t).join('\n'):''}).filter(Boolean).join('\n')].map(q).join(','))));
   dl('tong-hop-gop-y-dang-vien.csv','\ufeff'+out.join('\r\n'),'text/csv;charset=utf-8');
 }
 function go(t){
