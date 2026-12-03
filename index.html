@@ -42,6 +42,9 @@ footer{text-align:center;color:var(--mut);font-size:.85rem;padding:14px}
 .stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .stat{flex:1;min-width:140px;background:#fff;border:1px solid var(--line);border-top:4px solid var(--gold);border-radius:8px;padding:10px;text-align:center}
 .stat b{display:block;font-size:2rem;color:var(--red)}.stat span{color:var(--mut);font-size:.9rem}
+#tabs{display:flex;gap:6px;max-width:1000px;margin:14px auto 0;padding:0 12px}
+#tabs button{flex:1;background:#fff;color:var(--red);border:1px solid var(--red);font-weight:bold}
+#tabs button.on{background:var(--red);color:#fff}
 @media print{header button,.bar,.noprint{display:none}}
 </style>
 </head>
@@ -50,14 +53,15 @@ footer{text-align:center;color:var(--mut);font-size:.85rem;padding:14px}
   <h1>Góp ý đánh giá đảng viên năm 2026</h1>
   <p>Ý kiến góp ý được ghi nhận ẩn danh</p>
 </header>
+<nav id="tabs" class="noprint"><button id="t1" onclick="go('gy')">Góp ý đảng viên</button><button id="t2" onclick="go('tk')">Bảng góp ý tổng hợp</button></nav>
 <main id="app"></main>
 <footer>Thông tin trong ứng dụng thuộc tài liệu nội bộ của chi bộ, đề nghị không chia sẻ ra ngoài.</footer>
 
 <script>
 const CONFIG={
-  SCRIPT_URL:"https://script.google.com/macros/s/AKfycbwYqGbfUfLtLTLAZuR7n4q9vJwvgjp0ZUQcgdI46eLG2T3L9XUTOIix8gMNFgJ-b-6k/exec"       // Dán địa chỉ Web App của Google Apps Script vào đây (xem hướng dẫn)
+  SCRIPT_URL:""       // Dán địa chỉ Web App của Google Apps Script vào đây (xem hướng dẫn)
 };
-let MEMBERS=[], CODE=sessionStorage.getItem("gy_code")||"";
+let MOK=false, MEMBERS=[], CODE=sessionStorage.getItem("gy_code")||"";
 const CR=[{k:'uu',t:'Ưu điểm'},{k:'kh',t:'Khuyết điểm, hạn chế'},{k:'xl',t:'Mức xếp loại tự đánh giá'}];
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -72,7 +76,7 @@ async function load(code){
   try{
     const r=await fetch(CONFIG.SCRIPT_URL+'?action=members&code='+encodeURIComponent(code)); const j=await r.json();
     if(!j.ok){sessionStorage.removeItem('gy_code');CODE='';return false}
-    MEMBERS=j.members;CODE=code;sessionStorage.setItem('gy_code',code);return true;
+    MEMBERS=j.members;CODE=code;MOK=true;sessionStorage.setItem('gy_code',code);return true;
   }catch(e){return null}
 }
 function gate(msg){
@@ -84,7 +88,7 @@ function gate(msg){
   $('#go').onclick=go;$('#cd').onkeydown=e=>{if(e.key==='Enter')go()};
 }
 function home(){
-  if(!MEMBERS.length)return gate();
+  if(!MOK)return gate();
   app.innerHTML=`<div class="card"><h2>Chọn đảng viên cần góp ý</h2>
   <p class="note">Tổng số đảng viên: <b>${MEMBERS.length}</b></p>
   <input type="text" id="q" placeholder="Gõ tên đảng viên để tìm nhanh…">
@@ -138,34 +142,30 @@ async function adminLoad(pin){
   try{const r=await fetch(CONFIG.SCRIPT_URL+'?action=list&pin='+encodeURIComponent(pin));const j=await r.json();
     if(!j.ok)return false;REC=j.rows;MEMBERS=j.members;PIN=pin;return true}catch(e){return null}
 }
-const nav=t=>`<div class="bar noprint"><button class="${t==='s'?'':'ghost'}" onclick="admin()">Tổng hợp</button><button class="${t==='i'?'':'ghost'}" onclick="importView()">Nhận tệp góp ý</button><button class="ghost" onclick="exportCSV()">Xuất Excel (CSV)</button><button class="ghost" onclick="reload_()">Làm mới</button><button class="ghost" onclick="location.href=location.pathname">Thoát</button></div>`;
+const nav=()=>`<div class="bar noprint"><button class="ghost" onclick="admin()">Bảng tổng hợp</button><button class="ghost" onclick="importView()">Nhận tệp góp ý</button><button class="ghost" onclick="exportCSV()">Xuất Excel (CSV)</button><button class="ghost" onclick="reload_()">Làm mới</button><button class="ghost" onclick="lock()">Khóa</button></div>`;
+function lock(){PIN='';REC=[];adminGate()}
 async function reload_(){if(await adminLoad(PIN))admin();else alert('Không tải được dữ liệu.')}
 const rows=id=>REC.filter(r=>r.id===id).sort((a,b)=>a.ts-b.ts);
-function admin(sel){
+function admin(){
+  $('#tabs').style.display='';
   const cnt=id=>REC.filter(r=>r.id===id).length;
-  app.innerHTML=`<div class="card"><h2>Quản trị — Tổng hợp ý kiến góp ý</h2>
-  <p class="note">Tổng số đảng viên: <b>${MEMBERS.length}</b> — Tổng số phiếu góp ý: <b>${REC.length}</b></p>${nav('s')}
-  <select id="sel" onchange="admin(this.value)"><option value="">— Chọn đảng viên đến lượt đánh giá —</option>${MEMBERS.map((m,i)=>`<option value="${m.id}" ${m.id===sel?'selected':''}>${i+1}. ${esc(m.name)} (${cnt(m.id)} ý kiến)</option>`).join('')}</select>
-  ${sel?`<div class="bar"><button onclick="present('${sel}')">Trình chiếu cho hội đồng</button></div>`:''}</div><div id="out"></div>`;
-  if(sel)$('#out').innerHTML=view(sel);
+  app.innerHTML=`<div class="card"><h2>Bảng góp ý tổng hợp</h2>
+  <p class="note">Tổng số đảng viên: <b>${MEMBERS.length}</b> — Tổng số phiếu góp ý: <b>${REC.length}</b>. Bấm vào tên đồng chí để hiển thị riêng nội dung của người đó.</p>
+  <div class="list">${MEMBERS.map((m,i)=>`<button onclick="present('${m.id}')"><b>${i+1}. ${esc(m.name)}</b><small>${cnt(m.id)} lượt góp ý</small></button>`).join('')}</div>
+  <details class="noprint" style="margin-top:14px"><summary>Công cụ quản trị</summary>${nav()}</details></div>`;
 }
 function agreeTxt(r){const a=CR.filter(c=>r.items[c.k].agree).map(c=>'✓ '+c.t);return a.length?a.join('<br>'):'—'}
 function opinTxt(r){const a=CR.filter(c=>r.items[c.k].text).map(c=>`<b>${c.t}:</b> ${esc(r.items[c.k].text)}`);return a.length?a.join('<br>'):'—'}
 const tbl=L=>`<table><tr><th style="width:130px">Người góp ý</th><th style="width:230px">Thống nhất</th><th>Đóng góp ý kiến</th></tr>
   ${L.map((r,i)=>`<tr><td><b>Người thứ ${i+1}</b></td><td>${agreeTxt(r)}</td><td>${opinTxt(r)}</td></tr>`).join('')}</table>`;
-function view(id){
-  const m=byId(id), L=rows(id);
-  if(!L.length)return `<div class="card who"><div class="n">${esc(m.name)}</div><p>Chưa có ý kiến góp ý.</p></div>`;
-  const st=CR.map(c=>`${c.t}: ${L.filter(r=>r.items[c.k].agree).length}/${L.length} thống nhất`).join(' • ');
-  return `<div class="card who"><div class="s">Tổng hợp ý kiến góp ý cho đồng chí</div><div class="n">${esc(m.name)}</div><div class="s">${st}</div></div><div class="card">${tbl(L)}</div>`;
-}
 /* Chế độ trình chiếu: chỉ hiện đúng một đảng viên */
 function present(id,showSelf){
+  $('#tabs').style.display='none';
   const m=byId(id), L=rows(id), n=L.length;
   const sec=(t,v)=>v?`<p><b>${t}</b></p><div class="pre">${esc(v)}</div>`:'';
   app.innerHTML=`<div class="pres"><div class="bar noprint"><button onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">Toàn màn hình</button>
   <button class="ghost" onclick="present('${id}',${!showSelf})">${showSelf?'Ẩn':'Hiện'} nội dung tự đánh giá</button>
-  <button class="ghost" onclick="if(document.fullscreenElement)document.exitFullscreen();admin('${id}')">Quay lại</button></div>
+  <button class="ghost" onclick="if(document.fullscreenElement)document.exitFullscreen();admin()">Quay lại</button></div>
   <div class="card who"><div class="s">Đồng chí được góp ý</div><div class="n">${esc(m.name)}</div><div class="s">${esc(m.pos||'Đảng viên')}${m.unit?' — '+esc(m.unit):''}</div></div>
   <div class="stats"><div class="stat"><b>${n}</b><span>lượt góp ý</span></div>${CR.map(c=>`<div class="stat"><b>${L.filter(r=>r.items[c.k].agree).length}/${n}</b><span>thống nhất<br>${c.t}</span></div>`).join('')}</div>
   ${showSelf?`<div class="card">${sec('Ưu điểm',m.uu)}${sec('Khuyết điểm, hạn chế',m.kh)}${sec('Mức xếp loại tự đánh giá',m.xl)}</div>`:''}
@@ -219,11 +219,11 @@ function exportCSV(){
     CR.filter(c=>r.items[c.k].text).map(c=>c.t+': '+r.items[c.k].text).join('\n')].map(q).join(','))));
   dl('tong-hop-gop-y-dang-vien.csv','\ufeff'+out.join('\r\n'),'text/csv;charset=utf-8');
 }
-addEventListener('hashchange',()=>location.reload());
-(async()=>{
-  if(location.hash==='#quantri')return adminGate();
-  if(CODE&&await load(CODE)===true)home();else gate();
-})();
+function go(t){
+  $('#t1').className=t==='gy'?'on':'';$('#t2').className=t==='tk'?'on':'';$('#tabs').style.display='';
+  if(t==='gy')MOK?home():gate();else PIN?admin():adminGate();
+}
+(async()=>{if(CODE)await load(CODE);go('gy')})();
 </script>
 </body>
 </html>
