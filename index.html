@@ -38,6 +38,10 @@ td.c input{width:22px;height:22px}
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .hide{display:none}
 footer{text-align:center;color:var(--mut);font-size:.85rem;padding:14px}
+#app .pres{font-size:1.2rem}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.stat{flex:1;min-width:140px;background:#fff;border:1px solid var(--line);border-top:4px solid var(--gold);border-radius:8px;padding:10px;text-align:center}
+.stat b{display:block;font-size:2rem;color:var(--red)}.stat span{color:var(--mut);font-size:.9rem}
 @media print{header button,.bar,.noprint{display:none}}
 </style>
 </head>
@@ -51,7 +55,7 @@ footer{text-align:center;color:var(--mut);font-size:.85rem;padding:14px}
 
 <script>
 const CONFIG={
-  SCRIPT_URL:"https://script.google.com/macros/s/AKfycbwYqGbfUfLtLTLAZuR7n4q9vJwvgjp0ZUQcgdI46eLG2T3L9XUTOIix8gMNFgJ-b-6k/exec"       // Dán địa chỉ Web App của Google Apps Script vào đây (xem hướng dẫn)
+  SCRIPT_URL:""       // Dán địa chỉ Web App của Google Apps Script vào đây (xem hướng dẫn)
 };
 let MEMBERS=[], CODE=sessionStorage.getItem("gy_code")||"";
 const CR=[{k:'uu',t:'Ưu điểm'},{k:'kh',t:'Khuyết điểm, hạn chế'},{k:'xl',t:'Mức xếp loại tự đánh giá'}];
@@ -82,11 +86,11 @@ function gate(msg){
 function home(){
   if(!MEMBERS.length)return gate();
   app.innerHTML=`<div class="card"><h2>Chọn đảng viên cần góp ý</h2>
+  <p class="note">Tổng số đảng viên: <b>${MEMBERS.length}</b></p>
   <input type="text" id="q" placeholder="Gõ tên đảng viên để tìm nhanh…">
-  <div class="list" id="ls"></div>
-  <div class="bar noprint"><button class="ghost" onclick="adminLogin()">Quản trị</button></div></div>`;
+  <div class="list" id="ls"></div></div>`;
   const draw=()=>{const q=norm($('#q').value);
-    $('#ls').innerHTML=MEMBERS.filter(m=>norm(m.name).includes(q)).map(m=>`<button onclick="openForm('${m.id}')"><b>${esc(m.name)}</b><small>${esc(m.pos||'Đảng viên')}${m.unit?' — '+esc(m.unit):''}</small></button>`).join('')||'<p>Không tìm thấy.</p>'};
+    $('#ls').innerHTML=MEMBERS.map((m,i)=>[m,i+1]).filter(x=>norm(x[0].name).includes(q)).map(([m,n])=>`<button onclick="openForm('${m.id}')"><b>${n}. ${esc(m.name)}</b><small>${esc(m.pos||'Đảng viên')}${m.unit?' — '+esc(m.unit):''}</small></button>`).join('')||'<p>Không tìm thấy.</p>'};
   $('#q').oninput=draw;draw();
 }
 
@@ -96,17 +100,17 @@ function openForm(id){
   const sec=(t,v)=>v?`<p><b>${t}</b></p><div class="pre">${esc(v)}</div>`:'';
   app.innerHTML=`<div class="card who"><div class="s">Đang góp ý cho đồng chí</div><div class="n">${esc(m.name)}</div>
   <div class="s">${esc(m.pos||'Đảng viên')}${m.unit?' — '+esc(m.unit):''}</div></div>
-  <div class="card"><h2>Nội dung tự đánh giá của đồng chí</h2>
+  <div class="card"><details><summary>Xem nội dung tự đánh giá của đồng chí</summary>
    ${sec('Ưu điểm (sau sắp xếp trường)',m.uu)}${sec('Khuyết điểm, hạn chế (sau sắp xếp trường)',m.kh)}
    ${sec('Mức xếp loại tự đánh giá năm 2026',m.xl)}${sec('Kết quả xếp loại viên chức 2025-2026',m.vc)}
    ${(m.puu||m.pkh||m.pxl)?`<details><summary>Giai đoạn trước sắp xếp trường</summary>${sec('Ưu điểm',m.puu)}${sec('Khuyết điểm, hạn chế',m.pkh)}${sec('Mức xếp loại',m.pxl)}</details>`:''}
-  </div>
+  </details></div>
   <div class="card"><h2>Ý kiến góp ý của đồng chí</h2>
    <p class="note">Ý kiến được ghi nhận ẩn danh, không hiển thị tên người góp ý. Đánh dấu vào cột “Thống nhất” nếu đồng ý với nội dung tự đánh giá; nếu chưa thống nhất hoặc có bổ sung, ghi vào cột “Đóng góp ý kiến”.</p>
    <table><tr><th>Nội dung</th><th>Thống nhất</th><th>Đóng góp ý kiến</th></tr>
    ${CR.map(c=>`<tr><td><b>${c.t}</b></td><td class="c"><input type="checkbox" id="a_${c.k}" ></td>
    <td><textarea id="t_${c.k}" placeholder="Nhập ý kiến (nếu có)"></textarea></td></tr>`).join('')}</table>
-   <div class="bar"><button onclick="submitForm('${id}')">Gửi ý kiến</button><button class="ghost" onclick="home()">Quay lại</button></div>
+   <div class="bar"><button onclick="submitForm('${id}')">Gửi ý kiến</button><button class="ghost" onclick="CR.forEach(c=>$('#a_'+c.k).checked=true)">Thống nhất tất cả</button><button class="ghost" onclick="home()">Quay lại</button></div>
    <div id="msg"></div></div>`;
   window.scrollTo(0,0);
 }
@@ -118,50 +122,108 @@ async function submitForm(id){
   try{
     const r=await fetch(CONFIG.SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(rec)});
     const j=await r.json(); if(!j.ok)throw 0;
-    $('#msg').innerHTML='<p class="ok">Đã ghi nhận ý kiến. Xin trân trọng cảm ơn đồng chí!</p>';
+    $('#msg').innerHTML='<p class="ok">Đã gửi về bảng tổng hợp của quản trị. Xin trân trọng cảm ơn đồng chí! <button class=\"ghost\" onclick=\"home()\">Góp ý cho đồng chí khác</button></p>';
   }catch(e){$('#msg').innerHTML='<p style="color:#b00">Chưa gửi được, vui lòng kiểm tra kết nối mạng và thử lại.</p>'}
 }
 
 /* ---------- Quản trị ---------- */
-let REC=[];
-async function adminLogin(){
-  const pin=prompt('Nhập mã quản trị:'); if(pin===null)return;
-  try{
-    const r=await fetch(CONFIG.SCRIPT_URL+'?action=list&pin='+encodeURIComponent(pin)); const j=await r.json();
-    if(!j.ok){alert('Mã quản trị không đúng.');return} REC=j.rows;
-  }catch(e){alert('Không tải được dữ liệu.');return}
-  admin();
+let REC=[], PIN='';
+function adminGate(msg){
+  app.innerHTML=`<div class="card"><h2>Quản trị</h2><input type="password" id="pn" placeholder="Mã quản trị"><div class="bar"><button id="go">Đăng nhập</button></div><p id="gm" style="color:#b00">${msg||''}</p></div>`;
+  const go=async()=>{$('#gm').textContent='Đang kiểm tra…';const ok=await adminLoad($('#pn').value.trim());
+    if(ok)admin();else $('#gm').textContent=ok===null?'Không kết nối được, vui lòng thử lại.':'Mã quản trị không đúng.'};
+  $('#go').onclick=go;$('#pn').onkeydown=e=>{if(e.key==='Enter')go()};
 }
+async function adminLoad(pin){
+  try{const r=await fetch(CONFIG.SCRIPT_URL+'?action=list&pin='+encodeURIComponent(pin));const j=await r.json();
+    if(!j.ok)return false;REC=j.rows;MEMBERS=j.members;PIN=pin;return true}catch(e){return null}
+}
+const nav=t=>`<div class="bar noprint"><button class="${t==='s'?'':'ghost'}" onclick="admin()">Tổng hợp</button><button class="${t==='i'?'':'ghost'}" onclick="importView()">Nhận tệp góp ý</button><button class="ghost" onclick="exportCSV()">Xuất Excel (CSV)</button><button class="ghost" onclick="reload_()">Làm mới</button><button class="ghost" onclick="location.href=location.pathname">Thoát</button></div>`;
+async function reload_(){if(await adminLoad(PIN))admin();else alert('Không tải được dữ liệu.')}
+const rows=id=>REC.filter(r=>r.id===id).sort((a,b)=>a.ts-b.ts);
 function admin(sel){
   const cnt=id=>REC.filter(r=>r.id===id).length;
   app.innerHTML=`<div class="card"><h2>Quản trị — Tổng hợp ý kiến góp ý</h2>
-  <p class="note">Tổng số phiếu: <b>${REC.length}</b>. Dữ liệu được lưu trong Google Trang tính của người quản lý.</p>
-  <select id="sel" onchange="admin(this.value)"><option value="">— Chọn đảng viên —</option>${MEMBERS.map(m=>`<option value="${m.id}" ${m.id===sel?'selected':''}>${esc(m.name)} (${cnt(m.id)} ý kiến)</option>`).join('')}</select>
-  <div class="bar noprint"><button onclick="exportCSV()">Xuất tệp Excel (CSV)</button><button class="ghost" onclick="backup()">Sao lưu JSON</button>
-  <button class="ghost" onclick="window.print()">In</button><button class="ghost" onclick="home()">Thoát</button></div></div><div id="out"></div>`;
+  <p class="note">Tổng số đảng viên: <b>${MEMBERS.length}</b> — Tổng số phiếu góp ý: <b>${REC.length}</b></p>${nav('s')}
+  <select id="sel" onchange="admin(this.value)"><option value="">— Chọn đảng viên đến lượt đánh giá —</option>${MEMBERS.map((m,i)=>`<option value="${m.id}" ${m.id===sel?'selected':''}>${i+1}. ${esc(m.name)} (${cnt(m.id)} ý kiến)</option>`).join('')}</select>
+  ${sel?`<div class="bar"><button onclick="present('${sel}')">Trình chiếu cho hội đồng</button></div>`:''}</div><div id="out"></div>`;
   if(sel)$('#out').innerHTML=view(sel);
 }
-const rows=id=>REC.filter(r=>r.id===id).sort((a,b)=>a.ts-b.ts);
 function agreeTxt(r){const a=CR.filter(c=>r.items[c.k].agree).map(c=>'✓ '+c.t);return a.length?a.join('<br>'):'—'}
 function opinTxt(r){const a=CR.filter(c=>r.items[c.k].text).map(c=>`<b>${c.t}:</b> ${esc(r.items[c.k].text)}`);return a.length?a.join('<br>'):'—'}
+const tbl=L=>`<table><tr><th style="width:130px">Người góp ý</th><th style="width:230px">Thống nhất</th><th>Đóng góp ý kiến</th></tr>
+  ${L.map((r,i)=>`<tr><td><b>Người thứ ${i+1}</b></td><td>${agreeTxt(r)}</td><td>${opinTxt(r)}</td></tr>`).join('')}</table>`;
 function view(id){
   const m=byId(id), L=rows(id);
   if(!L.length)return `<div class="card who"><div class="n">${esc(m.name)}</div><p>Chưa có ý kiến góp ý.</p></div>`;
   const st=CR.map(c=>`${c.t}: ${L.filter(r=>r.items[c.k].agree).length}/${L.length} thống nhất`).join(' • ');
-  return `<div class="card who"><div class="s">Tổng hợp ý kiến góp ý cho đồng chí</div><div class="n">${esc(m.name)}</div><div class="s">${st}</div></div>
-  <div class="card"><table><tr><th style="width:120px">Người góp ý</th><th style="width:220px">Thống nhất</th><th>Đóng góp ý kiến</th></tr>
-  ${L.map((r,i)=>`<tr><td><b>Người thứ ${i+1}</b></td><td>${agreeTxt(r)}</td><td>${opinTxt(r)}</td></tr>`).join('')}</table></div>`;
+  return `<div class="card who"><div class="s">Tổng hợp ý kiến góp ý cho đồng chí</div><div class="n">${esc(m.name)}</div><div class="s">${st}</div></div><div class="card">${tbl(L)}</div>`;
+}
+/* Chế độ trình chiếu: chỉ hiện đúng một đảng viên */
+function present(id,showSelf){
+  const m=byId(id), L=rows(id), n=L.length;
+  const sec=(t,v)=>v?`<p><b>${t}</b></p><div class="pre">${esc(v)}</div>`:'';
+  app.innerHTML=`<div class="pres"><div class="bar noprint"><button onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">Toàn màn hình</button>
+  <button class="ghost" onclick="present('${id}',${!showSelf})">${showSelf?'Ẩn':'Hiện'} nội dung tự đánh giá</button>
+  <button class="ghost" onclick="if(document.fullscreenElement)document.exitFullscreen();admin('${id}')">Quay lại</button></div>
+  <div class="card who"><div class="s">Đồng chí được góp ý</div><div class="n">${esc(m.name)}</div><div class="s">${esc(m.pos||'Đảng viên')}${m.unit?' — '+esc(m.unit):''}</div></div>
+  <div class="stats"><div class="stat"><b>${n}</b><span>lượt góp ý</span></div>${CR.map(c=>`<div class="stat"><b>${L.filter(r=>r.items[c.k].agree).length}/${n}</b><span>thống nhất<br>${c.t}</span></div>`).join('')}</div>
+  ${showSelf?`<div class="card">${sec('Ưu điểm',m.uu)}${sec('Khuyết điểm, hạn chế',m.kh)}${sec('Mức xếp loại tự đánh giá',m.xl)}</div>`:''}
+  <div class="card">${n?tbl(L):'Chưa có ý kiến góp ý.'}</div></div>`;
+  window.scrollTo(0,0);
+}
+/* Nhận tệp góp ý */
+function importView(){
+  app.innerHTML=`<div class="card"><h2>Nhận tệp góp ý của đảng viên</h2>${nav('i')}
+  <p class="note">Dùng khi đảng viên gửi ý kiến bằng tệp. Mỗi dòng trong tệp là một người góp ý và được tính là “Người thứ n”.</p>
+  <ol class="note"><li>Chọn đảng viên đến lượt đánh giá.</li><li>Tải tệp mẫu, điền ý kiến (ghi chữ x vào ô “Thống nhất” nếu thống nhất), lưu dạng CSV UTF-8.</li><li>Chọn tệp đã điền rồi bấm “Nhận tệp”.</li></ol>
+  <select id="sel2"><option value="">— Chọn đảng viên đến lượt đánh giá —</option>${MEMBERS.map((m,i)=>`<option value="${m.id}">${i+1}. ${esc(m.name)}</option>`).join('')}</select>
+  <div class="bar"><button class="ghost" onclick="template()">Tải tệp mẫu</button><input type="file" id="fl" accept=".csv"><button onclick="doImport()">Nhận tệp</button></div><div id="msg"></div></div>`;
+}
+const HEAD=CR.flatMap(c=>[c.t+' - Thống nhất (ghi x)',c.t+' - Đóng góp ý kiến']);
+function template(){dl('mau-gop-y.csv','\ufeffsep=,\r\n'+HEAD.map(h=>'"'+h+'"').join(',')+'\r\n','text/csv;charset=utf-8')}
+function parseCSV(s){
+  s=s.replace(/^\ufeff/,'');if(/^sep=/i.test(s))s=s.replace(/^[^\n]*\n/,'');
+  const first=s.split('\n')[0],d=(first.match(/;/g)||[]).length>(first.match(/,/g)||[]).length?';':',';
+  const out=[];let row=[],f='',q=false;
+  for(let i=0;i<s.length;i++){const c=s[i];
+    if(q){if(c==='"'){if(s[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===d){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&s[i+1]==='\n')i++;row.push(f);out.push(row);row=[];f=''}
+    else f+=c}
+  if(f!==''||row.length){row.push(f);out.push(row)}return out;
+}
+function doImport(){
+  const id=$('#sel2').value,f=$('#fl').files[0],msg=$('#msg');
+  if(!id||!f){msg.innerHTML='<p style="color:#b00">Vui lòng chọn đảng viên và chọn tệp.</p>';return}
+  const rd=new FileReader();
+  rd.onload=async()=>{
+    const ag=v=>/^\s*(x|có|co|1|✓)\s*$/i.test(v||'');
+    const rs=parseCSV(rd.result).slice(1).map(r=>{const items={};CR.forEach((c,i)=>items[c.k]={agree:ag(r[i*2]),text:(r[i*2+1]||'').trim()});return {items}})
+      .filter(r=>CR.some(c=>r.items[c.k].agree||r.items[c.k].text));
+    if(!rs.length){msg.innerHTML='<p style="color:#b00">Không có dòng ý kiến hợp lệ trong tệp.</p>';return}
+    if(!confirm('Nhận '+rs.length+' ý kiến góp ý cho đồng chí '+byId(id).name+'?'))return;
+    try{
+      const r=await fetch(CONFIG.SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'import',pin:PIN,id,rows:rs})});
+      const j=await r.json();if(!j.ok)throw 0;await adminLoad(PIN);importView();
+      $('#msg').innerHTML='<p class="ok">Đã nhận '+rs.length+' ý kiến. Xem tại mục Tổng hợp.</p>';
+    }catch(e){msg.innerHTML='<p style="color:#b00">Chưa nhận được tệp, vui lòng thử lại.</p>'}
+  };
+  rd.readAsText(f,'utf-8');
 }
 function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
 function exportCSV(){
-  const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; let out=[['Đảng viên được góp ý','Người góp ý','Thống nhất','Đóng góp ý kiến'].map(q).join(',')];
-  MEMBERS.forEach(m=>rows(m.id).forEach((r,i)=>out.push([m.name,'Người thứ '+(i+1),
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; let out=[['STT','Đảng viên được góp ý','Người góp ý','Thống nhất','Đóng góp ý kiến'].map(q).join(',')];
+  MEMBERS.forEach((m,k)=>rows(m.id).forEach((r,i)=>out.push([k+1,m.name,'Người thứ '+(i+1),
     CR.filter(c=>r.items[c.k].agree).map(c=>c.t).join('; '),
     CR.filter(c=>r.items[c.k].text).map(c=>c.t+': '+r.items[c.k].text).join('\n')].map(q).join(','))));
   dl('tong-hop-gop-y-dang-vien.csv','\ufeff'+out.join('\r\n'),'text/csv;charset=utf-8');
 }
-function backup(){dl('sao-luu-gop-y.json',JSON.stringify(REC),'application/json')}
-(async()=>{if(CODE&&await load(CODE)===true)home();else gate()})();
+addEventListener('hashchange',()=>location.reload());
+(async()=>{
+  if(location.hash==='#quantri')return adminGate();
+  if(CODE&&await load(CODE)===true)home();else gate();
+})();
 </script>
 </body>
 </html>
