@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Góp ý đánh giá đảng viên năm 2026</title>
+<style>
+:root{--red:#9e1b1b;--gold:#c9a227;--ink:#222;--mut:#666;--bg:#f6f3ee;--line:#ddd5c7}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Times New Roman",Georgia,serif;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.5}
+header{background:var(--red);color:#fff;text-align:center;padding:18px 12px;border-bottom:4px solid var(--gold)}
+header h1{margin:0;font-size:1.3rem;text-transform:uppercase;letter-spacing:.5px}
+header p{margin:4px 0 0;font-size:.95rem;opacity:.9}
+main{max-width:1000px;margin:18px auto;padding:0 12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:14px}
+h2{margin:0 0 10px;font-size:1.15rem;color:var(--red)}
+input[type=text],input[type=password],select,textarea{width:100%;padding:9px;border:1px solid #bbb;border-radius:6px;font:inherit}
+textarea{min-height:90px;resize:vertical}
+button{font:inherit;padding:8px 16px;border:0;border-radius:6px;background:var(--red);color:#fff;cursor:pointer}
+button.ghost{background:#fff;color:var(--red);border:1px solid var(--red)}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px;margin-top:10px}
+.list button{background:#fff;color:var(--ink);border:1px solid var(--line);text-align:left;padding:10px}
+.list button:hover{border-color:var(--red);background:#fdf6f6}
+.list small{display:block;color:var(--mut)}
+.who{border-left:6px solid var(--gold);padding:6px 14px;background:#fffaf0}
+.who .n{font-size:1.5rem;font-weight:bold;color:var(--red)}
+.who .s{color:var(--mut)}
+details{margin:8px 0}summary{cursor:pointer;font-weight:bold}
+.pre{white-space:pre-wrap;background:#faf8f4;border:1px solid var(--line);border-radius:6px;padding:10px;margin-top:6px}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid var(--line);padding:8px;vertical-align:top}
+th{background:#f1e9d8}
+td.c{text-align:center;width:120px}
+td.c input{width:22px;height:22px}
+.note{font-size:.9rem;color:var(--mut)}
+.ok{color:#0a6b2d;font-weight:bold}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.hide{display:none}
+footer{text-align:center;color:var(--mut);font-size:.85rem;padding:14px}
+@media print{header button,.bar,.noprint{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Góp ý đánh giá đảng viên năm 2026</h1>
+  <p>Ý kiến góp ý được ghi nhận ẩn danh</p>
+</header>
+<main id="app"></main>
+<footer>Thông tin trong ứng dụng thuộc tài liệu nội bộ của chi bộ, đề nghị không chia sẻ ra ngoài.</footer>
+
+<script>
+const CONFIG={
+  SCRIPT_URL:""       // Dán địa chỉ Web App của Google Apps Script vào đây (xem hướng dẫn)
+};
+let MEMBERS=[], CODE=sessionStorage.getItem("gy_code")||"";
+const CR=[{k:'uu',t:'Ưu điểm'},{k:'kh',t:'Khuyết điểm, hạn chế'},{k:'xl',t:'Mức xếp loại tự đánh giá'}];
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LS=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const token=()=>{let t=localStorage.getItem('gy_tok');if(!t){t=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('gy_tok',t)}return t};
+const byId=id=>MEMBERS.find(m=>m.id===id);
+const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
+
+/* ---------- Trang chọn đảng viên ---------- */
+async function load(code){
+  if(!CONFIG.SCRIPT_URL){app.innerHTML='<div class="card"><p>Ứng dụng chưa được kết nối nguồn dữ liệu. Vui lòng liên hệ người quản lý.</p></div>';return}
+  try{
+    const r=await fetch(CONFIG.SCRIPT_URL+'?action=members&code='+encodeURIComponent(code)); const j=await r.json();
+    if(!j.ok){sessionStorage.removeItem('gy_code');CODE='';return false}
+    MEMBERS=j.members;CODE=code;sessionStorage.setItem('gy_code',code);return true;
+  }catch(e){return null}
+}
+function gate(msg){
+  app.innerHTML=`<div class="card"><h2>Đăng nhập</h2><p class="note">Nhập mã truy cập do chi bộ cung cấp để xem danh sách và góp ý.</p>
+  <input type="password" id="cd" placeholder="Mã truy cập"><div class="bar"><button id="go">Vào ứng dụng</button></div>
+  <p id="gm" style="color:#b00">${msg||''}</p></div>`;
+  const go=async()=>{$('#gm').textContent='Đang kiểm tra…';const ok=await load($('#cd').value.trim());
+    if(ok)home();else $('#gm').textContent=ok===null?'Không kết nối được, vui lòng thử lại.':'Mã truy cập không đúng.'};
+  $('#go').onclick=go;$('#cd').onkeydown=e=>{if(e.key==='Enter')go()};
+}
+function home(){
+  if(!MEMBERS.length)return gate();
+  app.innerHTML=`<div class="card"><h2>Chọn đảng viên cần góp ý</h2>
+  <input type="text" id="q" placeholder="Gõ tên đảng viên để tìm nhanh…">
+  <div class="list" id="ls"></div>
+  <div class="bar noprint"><button class="ghost" onclick="adminLogin()">Quản trị</button></div></div>`;
+  const draw=()=>{const q=norm($('#q').value);
+    $('#ls').innerHTML=MEMBERS.filter(m=>norm(m.name).includes(q)).map(m=>`<button onclick="openForm('${m.id}')"><b>${esc(m.name)}</b><small>${esc(m.pos||'Đảng viên')}${m.unit?' — '+esc(m.unit):''}</small></button>`).join('')||'<p>Không tìm thấy.</p>'};
+  $('#q').oninput=draw;draw();
+}
+
+/* ---------- Biểu mẫu góp ý ---------- */
+function openForm(id){
+  const m=byId(id);
+  const sec=(t,v)=>v?`<p><b>${t}</b></p><div class="pre">${esc(v)}</div>`:'';
+  app.innerHTML=`<div class="card who"><div class="s">Đang góp ý cho đồng chí</div><div class="n">${esc(m.name)}</div>
+  <div class="s">${esc(m.pos||'Đảng viên')}${m.unit?' — '+esc(m.unit):''}</div></div>
+  <div class="card"><h2>Nội dung tự đánh giá của đồng chí</h2>
+   ${sec('Ưu điểm (sau sắp xếp trường)',m.uu)}${sec('Khuyết điểm, hạn chế (sau sắp xếp trường)',m.kh)}
+   ${sec('Mức xếp loại tự đánh giá năm 2026',m.xl)}${sec('Kết quả xếp loại viên chức 2025-2026',m.vc)}
+   ${(m.puu||m.pkh||m.pxl)?`<details><summary>Giai đoạn trước sắp xếp trường</summary>${sec('Ưu điểm',m.puu)}${sec('Khuyết điểm, hạn chế',m.pkh)}${sec('Mức xếp loại',m.pxl)}</details>`:''}
+  </div>
+  <div class="card"><h2>Ý kiến góp ý của đồng chí</h2>
+   <p class="note">Ý kiến được ghi nhận ẩn danh, không hiển thị tên người góp ý. Đánh dấu vào cột “Thống nhất” nếu đồng ý với nội dung tự đánh giá; nếu chưa thống nhất hoặc có bổ sung, ghi vào cột “Đóng góp ý kiến”.</p>
+   <table><tr><th>Nội dung</th><th>Thống nhất</th><th>Đóng góp ý kiến</th></tr>
+   ${CR.map(c=>`<tr><td><b>${c.t}</b></td><td class="c"><input type="checkbox" id="a_${c.k}" ></td>
+   <td><textarea id="t_${c.k}" placeholder="Nhập ý kiến (nếu có)"></textarea></td></tr>`).join('')}</table>
+   <div class="bar"><button onclick="submitForm('${id}')">Gửi ý kiến</button><button class="ghost" onclick="home()">Quay lại</button></div>
+   <div id="msg"></div></div>`;
+  window.scrollTo(0,0);
+}
+async function submitForm(id){
+  const m=byId(id), items={};
+  CR.forEach(c=>items[c.k]={agree:$('#a_'+c.k).checked,text:$('#t_'+c.k).value.trim()});
+  if(!CR.some(c=>items[c.k].agree||items[c.k].text)){$('#msg').innerHTML='<p style="color:#b00">Vui lòng đánh dấu hoặc nhập ít nhất một ý kiến.</p>';return}
+  const rec={id,name:m.name,tok:token(),code:CODE,items};
+  try{
+    const r=await fetch(CONFIG.SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(rec)});
+    const j=await r.json(); if(!j.ok)throw 0;
+    $('#msg').innerHTML='<p class="ok">Đã ghi nhận ý kiến. Xin trân trọng cảm ơn đồng chí!</p>';
+  }catch(e){$('#msg').innerHTML='<p style="color:#b00">Chưa gửi được, vui lòng kiểm tra kết nối mạng và thử lại.</p>'}
+}
+
+/* ---------- Quản trị ---------- */
+let REC=[];
+async function adminLogin(){
+  const pin=prompt('Nhập mã quản trị:'); if(pin===null)return;
+  try{
+    const r=await fetch(CONFIG.SCRIPT_URL+'?action=list&pin='+encodeURIComponent(pin)); const j=await r.json();
+    if(!j.ok){alert('Mã quản trị không đúng.');return} REC=j.rows;
+  }catch(e){alert('Không tải được dữ liệu.');return}
+  admin();
+}
+function admin(sel){
+  const cnt=id=>REC.filter(r=>r.id===id).length;
+  app.innerHTML=`<div class="card"><h2>Quản trị — Tổng hợp ý kiến góp ý</h2>
+  <p class="note">Tổng số phiếu: <b>${REC.length}</b>. Dữ liệu được lưu trong Google Trang tính của người quản lý.</p>
+  <select id="sel" onchange="admin(this.value)"><option value="">— Chọn đảng viên —</option>${MEMBERS.map(m=>`<option value="${m.id}" ${m.id===sel?'selected':''}>${esc(m.name)} (${cnt(m.id)} ý kiến)</option>`).join('')}</select>
+  <div class="bar noprint"><button onclick="exportCSV()">Xuất tệp Excel (CSV)</button><button class="ghost" onclick="backup()">Sao lưu JSON</button>
+  <button class="ghost" onclick="window.print()">In</button><button class="ghost" onclick="home()">Thoát</button></div></div><div id="out"></div>`;
+  if(sel)$('#out').innerHTML=view(sel);
+}
+const rows=id=>REC.filter(r=>r.id===id).sort((a,b)=>a.ts-b.ts);
+function agreeTxt(r){const a=CR.filter(c=>r.items[c.k].agree).map(c=>'✓ '+c.t);return a.length?a.join('<br>'):'—'}
+function opinTxt(r){const a=CR.filter(c=>r.items[c.k].text).map(c=>`<b>${c.t}:</b> ${esc(r.items[c.k].text)}`);return a.length?a.join('<br>'):'—'}
+function view(id){
+  const m=byId(id), L=rows(id);
+  if(!L.length)return `<div class="card who"><div class="n">${esc(m.name)}</div><p>Chưa có ý kiến góp ý.</p></div>`;
+  const st=CR.map(c=>`${c.t}: ${L.filter(r=>r.items[c.k].agree).length}/${L.length} thống nhất`).join(' • ');
+  return `<div class="card who"><div class="s">Tổng hợp ý kiến góp ý cho đồng chí</div><div class="n">${esc(m.name)}</div><div class="s">${st}</div></div>
+  <div class="card"><table><tr><th style="width:120px">Người góp ý</th><th style="width:220px">Thống nhất</th><th>Đóng góp ý kiến</th></tr>
+  ${L.map((r,i)=>`<tr><td><b>Người thứ ${i+1}</b></td><td>${agreeTxt(r)}</td><td>${opinTxt(r)}</td></tr>`).join('')}</table></div>`;
+}
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+function exportCSV(){
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; let out=[['Đảng viên được góp ý','Người góp ý','Thống nhất','Đóng góp ý kiến'].map(q).join(',')];
+  MEMBERS.forEach(m=>rows(m.id).forEach((r,i)=>out.push([m.name,'Người thứ '+(i+1),
+    CR.filter(c=>r.items[c.k].agree).map(c=>c.t).join('; '),
+    CR.filter(c=>r.items[c.k].text).map(c=>c.t+': '+r.items[c.k].text).join('\n')].map(q).join(','))));
+  dl('tong-hop-gop-y-dang-vien.csv','\ufeff'+out.join('\r\n'),'text/csv;charset=utf-8');
+}
+function backup(){dl('sao-luu-gop-y.json',JSON.stringify(REC),'application/json')}
+(async()=>{if(CODE&&await load(CODE)===true)home();else gate()})();
+</script>
+</body>
+</html>
