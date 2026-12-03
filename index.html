@@ -59,7 +59,7 @@ footer{text-align:center;color:var(--mut);font-size:.85rem;padding:14px}
 
 <script>
 const CONFIG={
-  SCRIPT_URL:"https://script.google.com/macros/s/AKfycbwYqGbfUfLtLTLAZuR7n4q9vJwvgjp0ZUQcgdI46eLG2T3L9XUTOIix8gMNFgJ-b-6k/exec"       // Dán địa chỉ Web App của Google Apps Script vào đây (xem hướng dẫn)
+  SCRIPT_URL:""       // Dán địa chỉ Web App của Google Apps Script vào đây (xem hướng dẫn)
 };
 let MOK=false, MEMBERS=[], CODE=sessionStorage.getItem("gy_code")||"";
 const CR=[{k:'uu',t:'Ưu điểm'},{k:'kh',t:'Khuyết điểm, hạn chế'},{k:'xl',t:'Mức xếp loại tự đánh giá'}];
@@ -68,6 +68,16 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;',
 const LS=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 const token=()=>{let t=localStorage.getItem('gy_tok');if(!t){t=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('gy_tok',t)}return t};
 const byId=id=>MEMBERS.find(m=>m.id===id);
+const DET={};
+async function getDet(id){
+  if(DET[id])return DET[id];
+  try{const a=PIN?'pin='+encodeURIComponent(PIN):'code='+encodeURIComponent(CODE);
+    const r=await fetch(CONFIG.SCRIPT_URL+'?action=member&'+a+'&id='+encodeURIComponent(id));const j=await r.json();
+    if(j.ok){DET[id]=j.member;return j.member}}catch(e){}
+  return null;
+}
+const secH=(t,v)=>v?`<p><b>${t}</b></p><div class="pre">${esc(v)}</div>`:'';
+const selfHtml=d=>d?secH('Ưu điểm (sau sắp xếp trường)',d.uu)+secH('Khuyết điểm, hạn chế (sau sắp xếp trường)',d.kh)+secH('Mức xếp loại tự đánh giá năm 2026',d.xl)+secH('Kết quả xếp loại viên chức 2025-2026',d.vc)+((d.puu||d.pkh||d.pxl)?`<details><summary>Giai đoạn trước sắp xếp trường</summary>${secH('Ưu điểm',d.puu)}${secH('Khuyết điểm, hạn chế',d.pkh)}${secH('Mức xếp loại',d.pxl)}</details>`:''):'<p>Không tải được nội dung, vui lòng thử lại.</p>';
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
 
 /* ---------- Trang chọn đảng viên ---------- */
@@ -83,8 +93,8 @@ function gate(msg){
   app.innerHTML=`<div class="card"><h2>Đăng nhập</h2><p class="note">Nhập mã truy cập do chi bộ cung cấp để xem danh sách và góp ý.</p>
   <input type="password" id="cd" placeholder="Mã truy cập"><div class="bar"><button id="go">Vào ứng dụng</button></div>
   <p id="gm" style="color:#b00">${msg||''}</p></div>`;
-  const go=async()=>{$('#gm').textContent='Đang kiểm tra…';const ok=await load($('#cd').value.trim());
-    if(ok)home();else $('#gm').textContent=ok===null?'Không kết nối được, vui lòng thử lại.':'Mã truy cập không đúng.'};
+  const go=async()=>{$('#go').disabled=true;$('#gm').style.color='#666';$('#gm').textContent='Đang kiểm tra… lần đầu có thể mất vài giây, xin chờ.';const ok=await load($('#cd').value.trim());
+    $('#go').disabled=false;$('#gm').style.color='#b00';if(ok)home();else $('#gm').textContent=ok===null?'Không kết nối được, vui lòng thử lại.':'Mã truy cập không đúng.'};
   $('#go').onclick=go;$('#cd').onkeydown=e=>{if(e.key==='Enter')go()};
 }
 function home(){
@@ -104,11 +114,7 @@ function openForm(id){
   const sec=(t,v)=>v?`<p><b>${t}</b></p><div class="pre">${esc(v)}</div>`:'';
   app.innerHTML=`<div class="card who"><div class="s">Đang góp ý cho đồng chí</div><div class="n">${esc(m.name)}</div>
   <div class="s">${esc(m.pos||'Đảng viên')}${m.unit?' — '+esc(m.unit):''}</div></div>
-  <div class="card"><details><summary>Xem nội dung tự đánh giá của đồng chí</summary>
-   ${sec('Ưu điểm (sau sắp xếp trường)',m.uu)}${sec('Khuyết điểm, hạn chế (sau sắp xếp trường)',m.kh)}
-   ${sec('Mức xếp loại tự đánh giá năm 2026',m.xl)}${sec('Kết quả xếp loại viên chức 2025-2026',m.vc)}
-   ${(m.puu||m.pkh||m.pxl)?`<details><summary>Giai đoạn trước sắp xếp trường</summary>${sec('Ưu điểm',m.puu)}${sec('Khuyết điểm, hạn chế',m.pkh)}${sec('Mức xếp loại',m.pxl)}</details>`:''}
-  </details></div>
+  <div class="card"><details><summary>Xem nội dung tự đánh giá của đồng chí</summary><div id="self" class="note">Đang tải nội dung…</div></details></div>
   <div class="card"><h2>Ý kiến góp ý của đồng chí</h2>
    <p class="note">Ý kiến được ghi nhận ẩn danh, không hiển thị tên người góp ý. Đánh dấu vào cột “Thống nhất” nếu đồng ý với nội dung tự đánh giá; nếu chưa thống nhất hoặc có bổ sung, ghi vào cột “Đóng góp ý kiến”.</p>
    <table><tr><th>Nội dung</th><th>Thống nhất</th><th>Đóng góp ý kiến</th></tr>
@@ -116,6 +122,7 @@ function openForm(id){
    <td><textarea id="t_${c.k}" placeholder="Nhập ý kiến (nếu có)"></textarea></td></tr>`).join('')}</table>
    <div class="bar"><button onclick="submitForm('${id}')">Gửi ý kiến</button><button class="ghost" onclick="CR.forEach(c=>$('#a_'+c.k).checked=true)">Thống nhất tất cả</button><button class="ghost" onclick="home()">Quay lại</button></div>
    <div id="msg"></div></div>`;
+  getDet(id).then(d=>{const el=$('#self');if(el){el.className='';el.innerHTML=selfHtml(d)}});
   window.scrollTo(0,0);
 }
 async function submitForm(id){
@@ -134,8 +141,8 @@ async function submitForm(id){
 let REC=[], PIN='';
 function adminGate(msg){
   app.innerHTML=`<div class="card"><h2>Quản trị</h2><input type="password" id="pn" placeholder="Mã quản trị"><div class="bar"><button id="go">Đăng nhập</button></div><p id="gm" style="color:#b00">${msg||''}</p></div>`;
-  const go=async()=>{$('#gm').textContent='Đang kiểm tra…';const ok=await adminLoad($('#pn').value.trim());
-    if(ok)admin();else $('#gm').textContent=ok===null?'Không kết nối được, vui lòng thử lại.':'Mã quản trị không đúng.'};
+  const go=async()=>{$('#go').disabled=true;$('#gm').style.color='#666';$('#gm').textContent='Đang kiểm tra… lần đầu có thể mất vài giây, xin chờ.';const ok=await adminLoad($('#pn').value.trim());
+    $('#go').disabled=false;$('#gm').style.color='#b00';if(ok)admin();else $('#gm').textContent=ok===null?'Không kết nối được, vui lòng thử lại.':'Mã quản trị không đúng.'};
   $('#go').onclick=go;$('#pn').onkeydown=e=>{if(e.key==='Enter')go()};
 }
 async function adminLoad(pin){
@@ -159,16 +166,16 @@ function opinTxt(r){const a=CR.filter(c=>r.items[c.k].text).map(c=>`<b>${c.t}:</
 const tbl=L=>`<table><tr><th style="width:130px">Người góp ý</th><th style="width:230px">Thống nhất</th><th>Đóng góp ý kiến</th></tr>
   ${L.map((r,i)=>`<tr><td><b>Người thứ ${i+1}</b></td><td>${agreeTxt(r)}</td><td>${opinTxt(r)}</td></tr>`).join('')}</table>`;
 /* Chế độ trình chiếu: chỉ hiện đúng một đảng viên */
-function present(id,showSelf){
+async function present(id,showSelf){
   $('#tabs').style.display='none';
-  const m=byId(id), L=rows(id), n=L.length;
+  const m=byId(id), L=rows(id), n=L.length, d=showSelf?await getDet(id):null;
   const sec=(t,v)=>v?`<p><b>${t}</b></p><div class="pre">${esc(v)}</div>`:'';
   app.innerHTML=`<div class="pres"><div class="bar noprint"><button onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">Toàn màn hình</button>
   <button class="ghost" onclick="present('${id}',${!showSelf})">${showSelf?'Ẩn':'Hiện'} nội dung tự đánh giá</button>
   <button class="ghost" onclick="if(document.fullscreenElement)document.exitFullscreen();admin()">Quay lại</button></div>
   <div class="card who"><div class="s">Đồng chí được góp ý</div><div class="n">${esc(m.name)}</div><div class="s">${esc(m.pos||'Đảng viên')}${m.unit?' — '+esc(m.unit):''}</div></div>
   <div class="stats"><div class="stat"><b>${n}</b><span>lượt góp ý</span></div>${CR.map(c=>`<div class="stat"><b>${L.filter(r=>r.items[c.k].agree).length}/${n}</b><span>thống nhất<br>${c.t}</span></div>`).join('')}</div>
-  ${showSelf?`<div class="card">${sec('Ưu điểm',m.uu)}${sec('Khuyết điểm, hạn chế',m.kh)}${sec('Mức xếp loại tự đánh giá',m.xl)}</div>`:''}
+  ${showSelf?`<div class="card">${selfHtml(d)}</div>`:''}
   <div class="card">${n?tbl(L):'Chưa có ý kiến góp ý.'}</div></div>`;
   window.scrollTo(0,0);
 }
@@ -223,6 +230,7 @@ function go(t){
   $('#t1').className=t==='gy'?'on':'';$('#t2').className=t==='tk'?'on':'';$('#tabs').style.display='';
   if(t==='gy')MOK?home():gate();else PIN?admin():adminGate();
 }
+if(CONFIG.SCRIPT_URL)fetch(CONFIG.SCRIPT_URL+'?action=ping').catch(()=>{});   // đánh thức Google từ sớm
 (async()=>{if(CODE)await load(CODE);go('gy')})();
 </script>
 </body>
