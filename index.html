@@ -93,13 +93,31 @@ const secH=(t,v)=>v?`<p><b>${t}</b></p><div class="pre">${esc(v)}</div>`:'';
 const selfHtml=d=>d?secH('Ưu điểm (sau sắp xếp trường)',d.uu)+secH('Khuyết điểm, hạn chế (sau sắp xếp trường)',d.kh)+secH('Mức xếp loại tự đánh giá năm 2026',d.xl)+secH('Kết quả xếp loại viên chức 2025-2026',d.vc)+((d.puu||d.pkh||d.pxl)?`<details><summary>Giai đoạn trước sắp xếp trường</summary>${secH('Ưu điểm',d.puu)}${secH('Khuyết điểm, hạn chế',d.pkh)}${secH('Mức xếp loại',d.pxl)}</details>`:''):'<p>Không tải được nội dung, vui lòng thử lại.</p>';
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
 
+/* ---------- Trạng thái tiếp nhận góp ý ---------- */
+let ST=null;   // null: chưa biết hoặc Apps Script chưa cập nhật
+async function loadStatus(){
+  try{const r=await fetch(CONFIG.SCRIPT_URL+'?action=status&t='+Date.now());const j=await r.json();
+    ST=j.ok&&typeof j.closed==='boolean'?j:null}catch(e){ST=null}
+  return ST;
+}
+const closedMsg=()=>ST&&ST.closed?`<div class="filt"><b>Đã ngừng tiếp nhận góp ý${ST.at?' từ '+new Date(ST.at).toLocaleString('vi-VN'):''}.</b> Ý kiến gửi sau thời điểm này không được lưu.</div>`:'';
+async function toggleLock(){
+  const lockNow=!(ST&&ST.closed);
+  if(!confirm(lockNow?'Khoá tiếp nhận góp ý? Ý kiến gửi sau thời điểm này sẽ không được lưu.':'Mở lại để tiếp nhận góp ý?'))return;
+  try{
+    const r=await fetch(CONFIG.SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:lockNow?'lock':'unlock',pin:PIN})});
+    const j=await r.json();if(!j.ok||j.closed!==lockNow)throw 0;
+    ST=j;await reload_();
+  }catch(e){alert((lockNow?'Chưa khoá được':'Chưa mở được')+'. Kiểm tra mạng và việc cập nhật Google Apps Script.')}
+}
+
 /* ---------- Trang chọn đảng viên ---------- */
 async function load(code){
   if(!CONFIG.SCRIPT_URL){app.innerHTML='<div class="card"><p>Ứng dụng chưa được kết nối nguồn dữ liệu. Vui lòng liên hệ người quản lý.</p></div>';return}
   try{
     const r=await fetch(CONFIG.SCRIPT_URL+'?action=members&code='+encodeURIComponent(code)); const j=await r.json();
     if(!j.ok){sessionStorage.removeItem('gy_code');CODE='';return false}
-    MEMBERS=j.members;CODE=code;MOK=true;sessionStorage.setItem('gy_code',code);return true;
+    MEMBERS=j.members;CODE=code;MOK=true;await loadStatus();sessionStorage.setItem('gy_code',code);return true;
   }catch(e){return null}
 }
 function gate(msg){
@@ -112,7 +130,7 @@ function gate(msg){
 }
 function home(){
   if(!MOK)return gate();
-  app.innerHTML=`<div class="card"><h2>Chọn đảng viên cần góp ý</h2>
+  app.innerHTML=`<div class="card"><h2>Chọn đảng viên cần góp ý</h2>${closedMsg()}
   <p class="note">Tổng số đảng viên: <b>${MEMBERS.length}</b></p>
   <input type="text" id="q" placeholder="Gõ tên đảng viên để tìm nhanh…">
   <div class="list" id="ls"></div></div>`;
@@ -128,12 +146,12 @@ function openForm(id){
   app.innerHTML=`<div class="card who"><div class="s">Đang góp ý cho đồng chí</div><div class="n">${esc(m.name)}</div>
   <div class="s">${esc(m.pos||'Đảng viên')}${m.unit?' — '+esc(m.unit):''}</div></div>
   <div class="card"><details><summary>Xem nội dung tự đánh giá của đồng chí</summary><div id="self" class="note">Đang tải nội dung…</div></details></div>
-  <div class="card"><h2>Ý kiến góp ý của đồng chí</h2>
+  <div class="card"><h2>Ý kiến góp ý của đồng chí</h2>${closedMsg()}
    <p class="note">Ý kiến được ghi nhận ẩn danh, không hiển thị tên người góp ý. Đánh dấu vào cột “Thống nhất” nếu đồng ý với nội dung tự đánh giá; nếu chưa thống nhất hoặc có bổ sung, ghi vào cột “Đóng góp ý kiến”.</p>
    <table><tr><th>Nội dung</th><th>Thống nhất</th><th>Đóng góp ý kiến</th></tr>
    ${CR.map(c=>`<tr><td><b>${c.t}</b></td><td class="c"><input type="checkbox" id="a_${c.k}" ></td>
    <td><textarea id="t_${c.k}" placeholder="Nhập ý kiến (nếu có)"></textarea></td></tr>`).join('')}</table>
-   <div class="bar"><button onclick="submitForm('${id}')">Gửi ý kiến</button><button class="ghost" onclick="CR.forEach(c=>$('#a_'+c.k).checked=true)">Thống nhất tất cả</button><button class="ghost" onclick="home()">Quay lại</button></div>
+   <div class="bar"><button id="send" onclick="submitForm('${id}')" ${ST&&ST.closed?'disabled style="opacity:.5"':''}>Gửi ý kiến</button><button class="ghost" onclick="CR.forEach(c=>$('#a_'+c.k).checked=true)">Thống nhất tất cả</button><button class="ghost" onclick="home()">Quay lại</button></div>
    <div id="msg"></div></div>`;
   getDet(id).then(d=>{const el=$('#self');if(el){el.className='';el.innerHTML=selfHtml(d)}});
   window.scrollTo(0,0);
@@ -145,7 +163,9 @@ async function submitForm(id){
   const rec={id,name:m.name,tok:token(),code:CODE,items};
   try{
     const r=await fetch(CONFIG.SCRIPT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(rec)});
-    const j=await r.json(); if(!j.ok)throw 0;
+    const j=await r.json();
+    if(j.closed){await loadStatus();ST=ST||{closed:true};$('#send').disabled=true;$('#msg').innerHTML='<p style="color:#b00">Đã ngừng tiếp nhận góp ý. Ý kiến vừa gửi không được lưu.</p>';return}
+    if(!j.ok)throw 0;
     $('#msg').innerHTML='<p class="ok">Đã gửi về bảng tổng hợp của quản trị. Xin trân trọng cảm ơn đồng chí! <button class=\"ghost\" onclick=\"home()\">Góp ý cho đồng chí khác</button></p>';
   }catch(e){$('#msg').innerHTML='<p style="color:#b00">Chưa gửi được, vui lòng kiểm tra kết nối mạng và thử lại.</p>'}
 }
@@ -160,16 +180,16 @@ function adminGate(msg){
 }
 async function adminLoad(pin){
   try{const r=await fetch(CONFIG.SCRIPT_URL+'?action=list&pin='+encodeURIComponent(pin));const j=await r.json();
-    if(!j.ok)return false;REC=j.rows;HID=j.hidden||[];MEMBERS=j.members;PIN=pin;return true}catch(e){return null}
+    if(!j.ok)return false;REC=j.rows;HID=j.hidden||[];MEMBERS=j.members;PIN=pin;await loadStatus();return true}catch(e){return null}
 }
-const nav=()=>`<div class="bar noprint"><button class="ghost" onclick="admin()">Bảng tổng hợp</button><button class="ghost" onclick="importView()">Nhận tệp góp ý</button><button class="ghost" onclick="exportCSV()">Xuất Excel (CSV)</button><button class="ghost" onclick="reload_()">Làm mới</button><button class="ghost" onclick="lock()">Khóa</button></div>`;
+const nav=()=>`<div class="bar noprint"><button class="ghost" onclick="admin()">Bảng tổng hợp</button><button class="ghost" onclick="importView()">Nhận tệp góp ý</button><button class="ghost" onclick="exportXLSX()">Xuất Excel</button><button class="ghost" onclick="reload_()">Làm mới</button><button class="ghost" onclick="toggleLock()">${ST&&ST.closed?'Mở lại góp ý':'Khoá góp ý'}</button><button class="ghost" onclick="lock()" title="Thoát quyền quản trị; muốn xem lại phải nhập mã">Đăng xuất quản trị</button></div>`;
 function lock(){PIN='';REC=[];HID=[];adminGate()}
 async function reload_(){if(await adminLoad(PIN))admin();else alert('Không tải được dữ liệu.')}
 const rows=id=>REC.filter(r=>r.id===id).sort((a,b)=>a.ts-b.ts);
 function admin(){
   FILTER=false;$('#tabs').style.display='';
   const cnt=id=>REC.filter(r=>r.id===id).length;
-  app.innerHTML=`<div class="card"><h2>Bảng góp ý tổng hợp</h2>
+  app.innerHTML=`<div class="card"><h2>Bảng góp ý tổng hợp</h2>${closedMsg()}
   <p class="note">Tổng số đảng viên: <b>${MEMBERS.length}</b> — Tổng số phiếu góp ý: <b>${REC.length}</b>. Bấm vào tên đồng chí để hiển thị riêng nội dung của người đó.</p>
   <div class="list">${MEMBERS.map((m,i)=>`<button onclick="present('${m.id}')"><b>${i+1}. ${esc(m.name)}</b><small>${cnt(m.id)} lượt góp ý</small></button>`).join('')}</div>
   <details class="noprint" style="margin-top:14px"><summary>Công cụ quản trị</summary>${nav()}</details></div>`;
@@ -266,20 +286,80 @@ function doImport(){
   };
   rd.readAsText(f,'utf-8');
 }
-function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
-function exportCSV(){
-  const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; let out=[['STT','Đảng viên được góp ý','Người góp ý','Thống nhất','Đóng góp ý kiến (đã gạn lọc)'].map(q).join(',')];
-  MEMBERS.forEach((m,k)=>rows(m.id).forEach((r,i)=>out.push([k+1,m.name,'Người thứ '+(i+1),
-    CR.filter(c=>r.items[c.k].agree).map(c=>c.t).join('; '),
-    CR.map(c=>{const b=splitB(r.items[c.k].text).filter(t=>!isHid(m.id,c.k,bnorm(t)));return b.length?c.t+':\n'+b.map(t=>'- '+t).join('\n'):''}).filter(Boolean).join('\n')].map(q).join(','))));
-  dl('tong-hop-gop-y-dang-vien.csv','\ufeff'+out.join('\r\n'),'text/csv;charset=utf-8');
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([].concat(text),{type}));a.download=name;a.click()}
+/* Xuất Excel (.xlsx): trang "Chi tiết" gom theo từng đảng viên, trang "Thống kê" mỗi người một dòng */
+const xesc=s=>esc(String(s==null?'':s).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F￾￿]/g,'').slice(0,32000));
+const COL=i=>String.fromCharCode(65+i);
+/* Kiểu ô: 1 tiêu đề lớn, 2 tên đảng viên, 3 đầu cột, 4 chữ, 5 canh giữa */
+function sheet(widths){
+  const R=[],M=[],B=[];
+  const add=(vals,st,ht)=>{const n=R.length+1;
+    R.push(`<row r="${n}"${ht?` ht="${ht}" customHeight="1"`:''}>${vals.map((v,i)=>{const s=Array.isArray(st)?st[i]:st,ref=`r="${COL(i)}${n}" s="${s}"`;
+      return typeof v==='number'?`<c ${ref}><v>${v}</v></c>`:`<c ${ref} t="inlineStr"><is><t xml:space="preserve">${xesc(v)}</t></is></c>`}).join('')}</row>`);return n};
+  const wide=(text,st,ht)=>{const n=add(widths.map((w,i)=>i?'':text),st,ht);M.push(`A${n}:${COL(widths.length-1)}${n}`)};
+  const xml=freeze=>`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0">${freeze?`<pane ySplit="${freeze}" topLeftCell="A${freeze+1}" activePane="bottomLeft" state="frozen"/>`:''}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="18"/><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${R.join('')}</sheetData>${M.length?`<mergeCells count="${M.length}">${M.map(r=>`<mergeCell ref="${r}"/>`).join('')}</mergeCells>`:''}<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>${B.length?`<rowBreaks count="${B.length}" manualBreakCount="${B.length}">${B.map(n=>`<brk id="${n}" max="16383" man="1"/>`).join('')}</rowBreaks>`:''}</worksheet>`;
+  return {add,wide,xml,R,B};
 }
+/* Ước lượng chiều cao dòng để chữ dài không bị che */
+const rowH=(texts,width)=>Math.min(409,18*Math.max(1,...texts.map(t=>String(t).split('\n').reduce((n,l)=>n+Math.max(1,Math.ceil(l.length/(width*.9))),0))));
+function buildSheets(){
+  const det=sheet([12,13,13,13,45,45,28]), sum=sheet([6,30,14,18,22,22]);
+  det.wide('TỔNG HỢP Ý KIẾN GÓP Ý ĐẢNG VIÊN NĂM 2026',1,26);
+  sum.wide('THỐNG KÊ LƯỢT GÓP Ý NĂM 2026',1,26);
+  sum.add(['STT','Đảng viên','Số lượt góp ý','Thống nhất Ưu điểm','Thống nhất Khuyết điểm','Thống nhất Mức xếp loại'],3,36);
+  MEMBERS.forEach((m,k)=>{
+    const L=rows(m.id), tot=CR.map(c=>L.filter(r=>r.items[c.k].agree).length);
+    sum.add([k+1,m.name,L.length,...tot],[5,4,5,5,5,5]);
+    const gap=det.add(Array(7).fill(''),0);if(k)det.B.push(gap);   // mỗi đảng viên in sang trang mới
+    det.wide(`${k+1}. ${m.name} (${L.length} lượt góp ý)`,2,24);
+    det.add(['Người góp ý','Thống nhất Ưu điểm','Thống nhất Khuyết điểm','Thống nhất Xếp loại','Góp ý về Ưu điểm','Góp ý về Khuyết điểm, hạn chế','Góp ý về Mức xếp loại'],3,36);
+    if(!L.length){det.wide('Chưa có ý kiến góp ý.',4);return}
+    L.forEach((r,i)=>{
+      const op=CR.map(c=>splitB(r.items[c.k].text).filter(t=>!isHid(m.id,c.k,bnorm(t))).map(t=>'- '+t).join('\n'));
+      det.add(['Người thứ '+(i+1),...CR.map(c=>r.items[c.k].agree?'x':''),...op],[4,5,5,5,4,4,4],rowH(op.map((t,j)=>j<2?t:t+' '.repeat(Math.floor(t.length*.6))),45));
+    });
+    det.add(['Tổng thống nhất',...tot.map(n=>n+'/'+L.length),'','',''],3,36);
+  });
+  return [['Chi tiết',det.xml(1)],['Thống kê',sum.xml(2)]];
+}
+/* Đóng gói tệp .xlsx (zip không nén), không cần thư viện ngoài */
+function zip(files){
+  const enc=new TextEncoder(), crcT=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xEDB88320^(n>>>1):n>>>1;return n>>>0});
+  const crc=b=>{let c=~0;for(const x of b)c=crcT[(c^x)&255]^(c>>>8);return (~c)>>>0};
+  const le=(...f)=>{const a=[];f.forEach(([v,n])=>{for(let i=0;i<n;i++)a.push((v>>>(8*i))&255)});return new Uint8Array(a)};
+  const parts=[],dir=[];let off=0;
+  files.forEach(([name,text])=>{
+    const n=enc.encode(name),d=enc.encode(text),c=crc(d);
+    const com=[[20,2],[0x800,2],[0,2],[0,2],[33,2],[c,4],[d.length,4],[d.length,4],[n.length,2],[0,2]];
+    parts.push(le([0x04034b50,4],...com),n,d);
+    dir.push(le([0x02014b50,4],[20,2],...com,[0,2],[0,2],[0,2],[0,4],[off,4]),n);
+    off+=30+n.length+d.length;
+  });
+  const size=dir.reduce((s,x)=>s+x.length,0);
+  return [...parts,...dir,le([0x06054b50,4],[0,2],[0,2],[files.length,2],[files.length,2],[size,4],[off,4],[0,2])];
+}
+function xlsxFiles(sheets){
+  const H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', P='http://schemas.openxmlformats.org/', T='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+  const font=(sz,b,color)=>`<font>${b?'<b/>':''}<sz val="${sz}"/>${color?`<color rgb="${color}"/>`:''}<name val="Times New Roman"/></font>`;
+  const fill=c=>`<fill><patternFill patternType="solid"><fgColor rgb="${c}"/></patternFill></fill>`;
+  const xf=(f,fi,b,h,v)=>`<xf numFmtId="0" fontId="${f}" fillId="${fi}" borderId="${b}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${h}" vertical="${v}" wrapText="1"/></xf>`;
+  const styles=`${H}<styleSheet xmlns="${P}spreadsheetml/2006/main"><fonts count="5">${font(12)}${font(15,1,'FF9E1B1B')}${font(13,1,'FFFFFFFF')}${font(12,1)}${font(12)}</fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill('FF9E1B1B')}${fill('FFF1E9D8')}</fills><borders count="2"><border/><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="6"><xf/>${xf(1,0,0,'center','center')}${xf(2,2,1,'left','center')}${xf(3,3,1,'center','center')}${xf(4,0,1,'left','top')}${xf(4,0,1,'center','top')}</cellXfs></styleSheet>`;
+  return [
+    ['[Content_Types].xml',`${H}<Types xmlns="${P}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="${T}worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels',`${H}<Relationships xmlns="${P}package/2006/relationships"><Relationship Id="rId1" Type="${P}officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml',`${H}<workbook xmlns="${P}spreadsheetml/2006/main" xmlns:r="${P}officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${s[0]}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels',`${H}<Relationships xmlns="${P}package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="${P}officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="${P}officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml',styles],
+    ...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,s[1]])
+  ];
+}
+function exportXLSX(){dl('tong-hop-gop-y-dang-vien.xlsx',zip(xlsxFiles(buildSheets())),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}
 function go(t){
   $('#t1').className=t==='gy'?'on':'';$('#t2').className=t==='tk'?'on':'';$('#tabs').style.display='';
   if(t==='gy')MOK?home():gate();else PIN?admin():adminGate();
 }
 if(CONFIG.SCRIPT_URL)fetch(CONFIG.SCRIPT_URL+'?action=ping').catch(()=>{});   // đánh thức Google từ sớm
-(async()=>{if(CODE)await load(CODE);go('gy')})();
+(async()=>{await Promise.all([loadStatus(),CODE?load(CODE):null]);go('gy')})();
 </script>
 </body>
 </html>
